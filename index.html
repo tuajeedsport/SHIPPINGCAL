@@ -647,7 +647,7 @@ const zoneRates = id => {
     cancelBy:[/^cancel by$/i],
     cancelReason:[/^cancel reason$/i],
     cancelTime:[/^cancell?ed time$/i, /^เวลาที่ยกเลิก|^วันที่ยกเลิก|^วันที่คำสั่งซื้อถูกยกเลิก$|^เวลายกเลิก$/],
-    shipTime:[/^shipped time$/i, /^เวลาขนส่ง$/, /^เวลาส่งสินค้า$|^วันที่ส่งสินค้า$|^ship(ping)? time$/i, /^เวลาจัดส่ง$/],
+    shipTime:[/^shipped time$/i, /^เวลาขนส่ง$/, /^เวลาส่งสินค้า$|^วันที่ส่งสินค้า$|^ship(ping)? time$/i],
     parent:[/Parent SKU/i],
     name:[/^ชื่อสินค้า$|^product name$/i, /^ชื่อ SKU Merchant$/i],
     track:[/หมายเลขแทรคกิ้ง|หมายเลขติดตามพัสดุ|tracking/i],
@@ -875,11 +875,13 @@ const zoneRates = id => {
     const hd = rows[h], col = re => findCol(hd, [re]);
     { const cI = col(/^หมายเลขคำสั่งซื้อ$/), cC = col(/^วันที่คำสั่งซื้อถูกยกเลิก$/);
       for (let r = h + 1; r < rows.length; r++) { const id = String((rows[r] || [])[cI] ?? "").trim(), d = toDate((rows[r] || [])[cC], ""); if (id && d) cancelAt[id] = d; } }
-    if (!/failed_delivery/i.test(name) && col(/^สถานะคำขอเคลม$/) < 0) return 0;
+    const failFile = /failed_delivery/i.test(name) || col(/^สถานะคำขอเคลม$/) >= 0, cShipT = col(/^เวลาส่งสินค้า$/);
+    if (!failFile && cShipT < 0) return 0;
     const cId = col(/^หมายเลขคำสั่งซื้อ$/), cPay = col(/^ช่องทางการชำระเงิน$/), cCan = col(/^วันที่คำสั่งซื้อถูกยกเลิก$/), cDate = col(/^วันที่ทำการสั่งซื้อ$/), cShip = col(/^ตัวเลือกการจัดส่ง$/);
     let n = 0;
     for (let r = h + 1; r < rows.length; r++) {
       const row = rows[r] || [], id = String(row[cId] ?? "").trim(); if (!id || into[id]) continue;
+      if (!failFile && !String(row[cShipT] ?? "").trim()) continue;   // cancelled before it ever shipped
       const pay = cPay >= 0 ? String(row[cPay] ?? "").trim() : "";
       into[id] = {plat: "shopee", pay, cod: /ปลายทาง|COD|cash on delivery/i.test(pay), cancel: cCan >= 0 ? toDate(row[cCan], "") : "", date: cDate >= 0 ? toDate(row[cDate], id) : toDate("", id), ship: cShip >= 0 ? String(row[cShip] ?? "").replace(/^.*-\s*/, "").trim() : ""};
       n++;
@@ -1494,7 +1496,10 @@ const zoneRates = id => {
     const want = $("skuPass").value;
     const shown = want ? base.filter(r => verdictOf(r).v === want) : base;
     const nPieces = shown.reduce((t, r) => t + pieces(orderItems[r.id]), 0), nSku = shown.reduce((t, r) => t + new Set(orderItems[r.id].map(it => it.sku)).size, 0);
-    $("skuCount").textContent = `${nf(shown.length)} คำสั่งซื้อ · ${nf(nSku)} SKU · ${nf(nPieces)} ชิ้น` + (shown.length < orders.length ? ` (จากทั้งหมด ${nf(orders.length)} คำสั่งซื้อ)` : "");
+    // excess orders the order file does not cover cannot be broken down by SKU: name them so the gap is visible
+    const noItems = lastRows.filter(r => r.type === "over" && !(orderItems && orderItems[r.id]));
+    $("skuCount").textContent = `${nf(shown.length)} คำสั่งซื้อ · ${nf(nSku)} SKU · ${nf(nPieces)} ชิ้น` + (shown.length < orders.length ? ` (จากทั้งหมด ${nf(orders.length)} คำสั่งซื้อ)` : "") +
+      (noItems.length ? ` · ค่าส่งเกินอีก ${nf(noItems.length)} คำสั่งซื้อ ไม่อยู่ในไฟล์คำสั่งซื้อ จึงไม่มีในตารางนี้: ${noItems.map(r => r.id).join(", ")}` : "");
     $("skuBody").innerHTML = shown.map(r => {
       const perSku = {}, nameOf = {};
       orderItems[r.id].forEach(it => { perSku[it.sku] = (perSku[it.sku] || 0) + it.qty; if (!nameOf[it.sku]) nameOf[it.sku] = it.name || ""; });
