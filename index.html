@@ -93,6 +93,15 @@ footer{color:var(--muted);font-size:.8rem;max-width:75ch}
 .howto{margin:0;padding-left:1.2em;font-size:.88rem;color:var(--muted);display:grid;gap:2px}
 .notice{font-size:.85rem;padding:8px 12px;border-radius:8px;background:var(--accent-soft)}
 .notice.warn{background:var(--over-soft)}
+.notice.ok{background:var(--ok-soft);color:var(--ok);font-weight:600}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.qcgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin-bottom:10px}
+.qcgrid input{font-size:1.05rem;padding:12px}
+.qccols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:16px;align-items:start}
+.qcmeta{font-size:.85rem;color:var(--muted);margin:4px 0 10px}
+#qcBody td small,#qcLogBody td small{display:block;color:var(--muted);font-size:.75rem;font-weight:400}
+.results td.qcok{color:var(--ok);font-weight:600}
+.results tr.qcdone td{background:var(--ok-soft)}
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
 .stat{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px;display:grid;gap:2px}
 .stat span{color:var(--muted);font-size:.82rem}
@@ -124,6 +133,7 @@ footer{color:var(--muted);font-size:.8rem;max-width:75ch}
 .results .bad{color:var(--over);font-weight:600}
 .results td.feec small{display:block;font-family:var(--f-body);font-size:.75rem;color:var(--muted);white-space:normal;min-width:150px}
 .tag.fail{border:1px solid var(--over);color:var(--over)}
+.tag.pending{border:1px dashed var(--muted);color:var(--muted);background:none}
 .results td.pay{font-family:var(--f-body);font-size:.84rem;white-space:nowrap}
 .results td.pay.why{white-space:normal;min-width:11rem;max-width:18rem}
 .results td.grp{white-space:normal;min-width:190px;max-width:260px;font-family:var(--f-body);font-size:.84rem;font-weight:500}
@@ -182,6 +192,7 @@ h3.sub{font-family:var(--f-display);font-weight:600;font-size:.95rem;margin:8px 
   <nav class="tabs" role="tablist">
     <button role="tab" id="tab-one" aria-selected="true" aria-controls="panel-one" type="button">คำนวณทีละพัสดุ</button>
     <button role="tab" id="tab-file" aria-selected="false" aria-controls="panel-file" type="button">คำนวณจากไฟล์รายรับ Excel</button>
+    <button role="tab" id="tab-qc" aria-selected="false" aria-controls="panel-qc" type="button">QC ตรวจแพ็กสินค้า</button>
   </nav>
 
   <div id="panel-one" role="tabpanel" aria-labelledby="tab-one">
@@ -339,6 +350,7 @@ h3.sub{font-family:var(--f-display);font-weight:600;font-size:.95rem;margin:8px 
           <div class="stat"><span>คำสั่งซื้อทั้งหมดในไฟล์</span><b id="sAll">0</b><small id="sAllN"></small></div>
         </div>
         <div class="notice" id="provBox" hidden></div>
+        <div class="notice warn" id="pendBox" hidden></div>
         <div class="toolbar">
           <label for="filter" style="grid-auto-flow:column;align-items:center;gap:8px">แสดง
             <select id="filter" style="width:auto">
@@ -348,6 +360,7 @@ h3.sub{font-family:var(--f-display);font-weight:600;font-size:.95rem;margin:8px 
               <option value="ret-money">คืนเงินเท่านั้น (ไม่มีการส่งของคืน)</option>
               <option value="ret-void">คำขอคืนถูกยกเลิก/ปฏิเสธ (ต้องมีรายงานคืนเงิน/คืนสินค้า)</option>
               <option value="fail">ส่งไม่สำเร็จ / ปฏิเสธรับ (ไม่อยู่ในรายงานรายรับ)</option>
+              <option value="pending">ยังไม่อยู่ในรายงานรายรับ (รอรอบโอน)</option>
               <option value="feeloss">คืนเงินเต็มแต่ยังโดนหักค่าธรรมเนียม</option>
               <option value="lost">พัสดุสูญหาย (ได้เงินชดเชย)</option>
               <option value="ret-cancel">ยกเลิกคำสั่งซื้อ · คืนเงิน (ต้องมีไฟล์คำสั่งซื้อ)</option>
@@ -400,6 +413,66 @@ h3.sub{font-family:var(--f-display);font-weight:600;font-size:.95rem;margin:8px 
           </table>
         </div>
         <p class="hint" id="skuCount" style="margin:10px 0 0"></p>
+      </section>
+    </div>
+  </div>
+
+  <div id="panel-qc" role="tabpanel" aria-labelledby="tab-qc" hidden>
+    <section class="box" aria-labelledby="h-qcsrc">
+      <h2 id="h-qcsrc"><span class="step">QC</span>ข้อมูลคำสั่งซื้อสำหรับตรวจแพ็ก</h2>
+      <p class="hint">ใช้ไฟล์ส่งออกคำสั่งซื้อจาก BigSeller (Order-SKU-all…xlsx) ไฟล์เดียวกับช่องไฟล์คำสั่งซื้อในแท็บรายรับ ถ้าอัปโหลดที่แท็บนั้นแล้วไม่ต้องอัปโหลดซ้ำ</p>
+      <label class="drop" id="qcDrop" for="qcFile">
+        <strong>ลากไฟล์คำสั่งซื้อมาวาง หรือกดเพื่อเลือก</strong>
+        <span class="hint">รองรับ .zip .xlsx .csv · ใช้หมายเลขคำสั่งซื้อ หมายเลขพัสดุ เลขแทรคกิ้ง SKU / SKU Merchant และจำนวน</span>
+        <input id="qcFile" type="file" accept=".zip,.xlsx,.xls,.csv" multiple>
+      </label>
+      <div class="notice" id="qcSrc" role="status"></div>
+    </section>
+
+    <section class="box" aria-labelledby="h-qcscan">
+      <h2 id="h-qcscan"><span class="step">สแกน</span>ตรวจสินค้าในพัสดุ</h2>
+      <div class="qcgrid">
+        <label for="qcCode">1. หมายเลขคำสั่งซื้อ / หมายเลขพัสดุ / เลขแทรคกิ้ง
+          <input id="qcCode" type="text" autocomplete="off" spellcheck="false" placeholder="สแกนได้เลย ไม่ต้องกด Enter">
+        </label>
+        <label for="qcSku">2. SKU / SKU Merchant / GTIN ของสินค้าแต่ละชิ้น
+          <input id="qcSku" type="text" autocomplete="off" spellcheck="false" placeholder="สแกนทีละชิ้น ไม่ต้องกด Enter">
+        </label>
+      </div>
+      <p class="hint">เครื่องสแกนที่ส่งตัวอักษรตามแป้นพิมพ์ภาษาไทยมา ระบบแปลงกลับเป็นภาษาอังกฤษให้เอง · ไม่ต้องกด Enter · เจอคำสั่งซื้อดัง "ปิ๊ป" · สแกนสินค้าถูกแต่ละชิ้นดัง "ติ๊ง" · ครบทั้งคำสั่งซื้อดัง "กริ๊ง" · สแกนผิด เกินจำนวน หรือไม่พบคำสั่งซื้อ มีเสียงเตือนทันที (พิมพ์เองจะเตือนเมื่อหยุดพิมพ์ 1.5 วินาที)</p>
+      <div class="notice" id="qcMsg" role="status" aria-live="polite" hidden></div>
+    </section>
+
+    <div class="qccols">
+      <section class="box" aria-labelledby="h-qcnow">
+        <h2 id="h-qcnow">การสแกนปัจจุบัน</h2>
+        <p class="qcmeta" id="qcMeta">หมายเลขคำสั่งซื้อ – · เลขแทรคกิ้ง –</p>
+        <div class="results">
+          <table>
+            <thead><tr><th>SKU</th><th class="n">สแกนแล้ว / จำนวน</th><th><span class="sr">เพิ่มทีละชิ้น</span></th></tr></thead>
+            <tbody id="qcBody"><tr><td colspan="3" class="p">ยังไม่มีการสแกน</td></tr></tbody>
+          </table>
+        </div>
+        <p class="qcmeta" id="qcWeight"></p>
+        <div class="toolbar" style="justify-content:flex-end;margin-top:12px">
+          <button class="btn" id="qcSkip" type="button" disabled>บันทึกว่าไม่ครบ แล้วสแกนคำสั่งซื้อถัดไป</button>
+        </div>
+      </section>
+
+      <section class="box" aria-labelledby="h-qclog">
+        <h2 id="h-qclog">บันทึกการตรวจสอบ</h2>
+        <p class="qcmeta" id="qcCount">ตรวจสอบแล้ว 0</p>
+        <div class="results">
+          <table>
+            <thead><tr><th class="n">#</th><th>หมายเลขพัสดุ &amp; เลขแทรคกิ้ง</th><th>หมายเลขคำสั่งซื้อ</th><th class="n">จำนวนทั้งหมด</th><th>ผล</th><th>เวลา</th></tr></thead>
+            <tbody id="qcLogBody"></tbody>
+          </table>
+        </div>
+        <div class="toolbar" style="justify-content:flex-end;margin-top:12px">
+          <button class="btn" id="qcCopy" type="button">คัดลอกบันทึกไปวางใน Excel</button>
+          <button class="btn" id="qcClear" type="button">ล้างบันทึก</button>
+        </div>
+        <textarea id="qcCopyFallback" hidden aria-label="ข้อมูลสำหรับคัดลอก" rows="4" style="width:100%;font-family:var(--f-num);font-size:.8rem"></textarea>
       </section>
     </div>
   </div>
@@ -558,17 +631,18 @@ const zoneRates = id => {
 
 // ---- tabs ----
 (function(){
-  const tabs = [["tab-one","panel-one"],["tab-file","panel-file"]];
+  const tabs = [["tab-one","panel-one"],["tab-file","panel-file"],["tab-qc","panel-qc"]];
   function show(id){
     tabs.forEach(([t,p]) => {
       const on = t === id;
       document.getElementById(t).setAttribute("aria-selected", String(on));
       document.getElementById(p).hidden = !on;
     });
-    try { history.replaceState(null, "", id === "tab-file" ? "#file" : "#"); } catch(e) {}
+    try { history.replaceState(null, "", id === "tab-file" ? "#file" : id === "tab-qc" ? "#qc" : "#"); } catch(e) {}
   }
   tabs.forEach(([t]) => document.getElementById(t).addEventListener("click", () => show(t)));
   if (location.hash === "#file") show("tab-file");
+  if (location.hash === "#qc") show("tab-qc");
 })();
 
 // ---- income report mode ----
@@ -642,7 +716,9 @@ const zoneRates = id => {
     id:[/^หมายเลขคำสั่งซื้อ$|^order\s*(id|sn|no\.?)$/i, /^หมายเลขคำสั่งซื้อ\s*(แพลตฟอร์ม|เพลตฟอร์ม|platform)/i, /^platform\s*order/i],
     sku:[/เลขอ้างอิง\s*SKU|^SKU Reference/i, /^SKU$/i, /^SKU Merchant$|^Merchant SKU$|^Seller SKU$/i],
     pay:[/^payment method$/i, /^ช่องทางการชำระเงิน$/, /^วิธีการชำระเงิน$/],
-    status:[/^order status$/i],
+    status:[/^order status$/i, /^สถานะคำสั่งซื้อ$/],
+    created:[/^created time$/i, /^เวลาสั่งซื้อ$/, /^วันที่ทำการสั่งซื้อ$/, /^order (created|creation) time$/i, /^วันที่สั่งซื้อ$/],
+    plat:[/^แพลตฟอร์ม$/, /^platform$/i],
     cancelType:[/^cancell?ation\/return type$/i],
     cancelBy:[/^cancel by$/i],
     cancelReason:[/^cancel reason$/i],
@@ -653,6 +729,9 @@ const zoneRates = id => {
     track:[/หมายเลขแทรคกิ้ง|หมายเลขติดตามพัสดุ|tracking/i],
     mark:[/^เครื่องหมายคำสั่งซื้อ$|^order mark/i],
     opt:[/^ชื่อตัวเลือก$|^variation name$|^variation$/i],
+    msku:[/^SKU Merchant$/i, /^Merchant SKU$/i],
+    gtin:[/^GTIN$|^barcode$|^บาร์โค้ด$/i],
+    pkg:[/^หมายเลขพัสดุ$|^package (id|no\.?)$/i],
     qty:[/^จำนวน$|^quantity$/i]
   };
   const findCol = (hdr, ps) => { for (const p of ps) { const i = hdr.findIndex(h => p.test(String(h ?? "").trim())); if (i >= 0) return i; } return -1; };
@@ -673,7 +752,7 @@ const zoneRates = id => {
         const row = rows[r] || [], id = cell(row, cO); if (!id) continue;
         const sku = cell(row, cS) || "(ไม่มี SKU)", st = cell(row, cSt), why = cell(row, cWhy);
         const list = into[id] || (into[id] = []), hit = list.find(it => it.sku === sku);
-        if (hit) hit.qty++; else list.push({sku, opt: cell(row, cV), name: cell(row, cN), qty: 1, track: cell(row, cT), pay: cell(row, cP), mark: [st, why].filter(Boolean).join(", ")});
+        if (hit) hit.qty++; else list.push({sku, opt: cell(row, cV), name: cell(row, cN), qty: 1, track: cell(row, cT), pay: cell(row, cP), mark: [st, why].filter(Boolean).join(", "), status: st, plat: "lazada", orderAt: toDate(cell(row, cCr), "")});
         // a returned package is a failed delivery: the parcel came back and the order never reaches the statement
         if (fail && /returned/i.test(st) && !fail[id]) {
           const pay = cell(row, cP);
@@ -687,7 +766,7 @@ const zoneRates = id => {
     if (lt >= 0) {
       const hd = rows[lt], col = re => findCol(hd, [re]);
       const cF = col(/^ชื่อรายการธุรกรรม$/), cO = col(/^หมายเลขคำสั่งซื้อ$/), cS = col(/^SKU ร้านค้า$/), cD = col(/^ชื่อสินค้า$/), cA = col(/^จำนวนเงิน\(รวมภาษี\)$|^จำนวนเงิน/),
-        cSt = col(/^สถานะคำสั่งซื้อ$/), cB = col(/^รหัสรอบบิล$/), cDt = col(/^วันที่ทำรายการ$/);
+        cSt = col(/^สถานะคำสั่งซื้อ$/), cB = col(/^รหัสรอบบิล$/), cDt = col(/^วันที่ทำรายการ$/), cOc = col(/^วันที่สร้างคำสั่งซื้อ$/);
       let n = 0;
       for (let r = lt + 1; r < rows.length; r++) {
         const row = rows[r] || [], fname = String(row[cF] ?? "").trim(), amt = num(row[cA]);
@@ -707,7 +786,7 @@ const zoneRates = id => {
         if (fname !== "ยอดรวมค่าสินค้า") continue;
         const sku = String(row[cS] ?? "").trim() || "(ไม่มี SKU)";
         const list = into[id] || (into[id] = []), hit = list.find(it => it.sku === sku);
-        if (hit) hit.qty++; else list.push({sku, opt: "", name: cD >= 0 ? String(row[cD] ?? "").trim() : "", qty: 1, track: ""});
+        if (hit) hit.qty++; else list.push({sku, opt: "", name: cD >= 0 ? String(row[cD] ?? "").trim() : "", qty: 1, track: "", plat: "lazada", orderAt: cOc >= 0 ? toDate(row[cOc], "") : ""});
         n++;
       }
       return n;
@@ -732,7 +811,7 @@ const zoneRates = id => {
         if (!/item price credit/i.test(String(row[cF] ?? ""))) continue;
         const sku = String(row[cS] ?? "").trim() || "(ไม่มี SKU)";
         const list = into[id] || (into[id] = []), hit = list.find(it => it.sku === sku);
-        if (hit) hit.qty++; else list.push({sku, opt: "", name: cD >= 0 ? String(row[cD] ?? "").trim() : "", qty: 1, track: ""});
+        if (hit) hit.qty++; else list.push({sku, opt: "", name: cD >= 0 ? String(row[cD] ?? "").trim() : "", qty: 1, track: "", plat: "lazada", orderAt: cOc >= 0 ? toDate(row[cOc], "") : ""});
         n++;
       }
       return n;
@@ -752,7 +831,7 @@ const zoneRates = id => {
       const item = {sku, opt: c.opt >= 0 ? String(row[c.opt] ?? "").trim() : "", name: c.name >= 0 ? String(row[c.name] ?? "").trim() : "", qty: Math.max(0, num(row[c.qty])) || 1, mark: c.mark >= 0 ? String(row[c.mark] ?? "").trim() : "",
         track: c.track >= 0 ? String(row[c.track] ?? "").trim() : ""};
       const gv = k => c[k] >= 0 ? String(row[c[k]] ?? "").trim() : "";
-      item.pay = gv("pay");
+      item.pay = gv("pay"); item.status = gv("status"); item.plat = gv("plat"); if (gv("created")) item.orderAt = toDate(row[c.created], ""); item.msku = gv("msku"); item.gtin = gv("gtin"); item.pkg = gv("pkg");
       if (/cancel/i.test(gv("cancelType")) || /ยกเลิก|cancel/i.test(gv("status"))) item.cancel = {by: gv("cancelBy"), reason: gv("cancelReason")};
       if (gv("cancelTime")) item.cancelAt = toDate(row[c.cancelTime], "");
       if (gv("shipTime")) item.shipAt = toDateTime(row[c.shipTime]);
@@ -1085,6 +1164,13 @@ const zoneRates = id => {
     const cType = tk ? hx(/^\s*ประเภทธุรกรรม/) : -1, cAdj = tk ? hx(/^\s*จำนวนการปรับยอด/) : -1, cRel = tk ? hx(/หมายเลขคำสั่งซื้อที่เกี่ยวข้อง/) : -1;
     const tkItems = {};
     const cTkRev = tk ? hx(/^\s*รายได้ทั้งหมด\s*$/) : -1, cTkFee = tk ? hx(/^\s*ค่าธรรมเนียมทั้งหมด\s*$/) : -1, cTkNet = tk ? hx(/^\s*ยอดการชำระเงินทั้งหมด\s*$/) : -1;
+    const cTkShip = tk ? hx(/^\s*ยอดรวมค่าจัดส่งที่ร้านค้าจ่ายจริง/) : -1;
+    // "การชดเชยจากแพลตฟอร์ม" rows pay money back for an order (e.g. the shipping of a returned parcel): order ID -> amount
+    const tkComp = {};
+    if (tk && cType >= 0 && cAdj >= 0 && cRel >= 0) for (let r = h + 1; r < aoa.length; r++) {
+      const row = aoa[r] || [], tt = String(row[cType] ?? "").trim(), rel = String(row[cRel] ?? "").trim(), v = num(row[cAdj]);
+      if (/ชดเชย|compensation/i.test(tt) && rel && rel !== "0" && v > 0) tkComp[rel] = (tkComp[rel] || 0) + v;
+    }
     // Shopee income sheet layout: product columns (list price .. coins cashback), then shipping, then fees, then the payout
     const hIdx = re => headers.findIndex(x => re.test(String(x ?? "").trim()));
     const cPay = hIdx(/^ช่องทางการชำระเงินของผู้ซื้อ$/), cPlan = hIdx(/^แผนการผ่อนชำระ$/), cPct = hIdx(/^ค่าธรรมเนียม\s*\(%\)$/);
@@ -1115,7 +1201,9 @@ const zoneRates = id => {
       const s = c.mShopee >= 0 ? Math.abs(num(row[c.mShopee])) : 0;
       const p = c.mPromo >= 0 ? Math.abs(num(row[c.mPromo])) : 0;   // seller-funded free shipping
       const rf = (c.mRetFee >= 0 ? Math.abs(num(row[c.mRetFee])) : 0) + (c.mRetSeller >= 0 ? Math.abs(num(row[c.mRetSeller])) : 0);   // return shipping charged to the shop
-      const sv = c.mSaver >= 0 ? Math.abs(num(row[c.mSaver])) : 0;   // paid back by the return shipping saver programme
+      // paid back by the return shipping saver programme (Shopee) or by platform compensation (TikTok, up to the shipping charged)
+      const comp = tk ? Math.round((tkComp[id] || 0) * 100) / 100 : 0;
+      const sv = (c.mSaver >= 0 ? Math.abs(num(row[c.mSaver])) : 0) + Math.min(comp, a + rf);
       const ex = Math.round((c.mExcess >= 0 ? Math.abs(num(row[c.mExcess])) : Math.max(0, a + rf - b - s - p - sv)) * 100) / 100;
       let rfd = c.mRefund >= 0 ? Math.abs(num(row[c.mRefund])) : 0;   // money refunded to the buyer
       const ri = returnInfo && returnInfo[id];
@@ -1143,8 +1231,19 @@ const zoneRates = id => {
       }
       // after a full refund the shop keeps no revenue, so any fee still charged is money it should not have lost
       if (tk && cTkRev >= 0 && cTkFee >= 0) {
-        kept = Math.round(num(row[cTkRev]) * 100) / 100; fee = Math.round(-num(row[cTkFee]) * 100) / 100; net = cTkNet >= 0 ? num(row[cTkNet]) : null;
-        feeList = fee ? [["ค่าธรรมเนียมทั้งหมด", fee]] : [];
+        // shipping is shown in its own columns, so the fee here is "ค่าธรรมเนียมทั้งหมด" without "ยอดรวมค่าจัดส่งที่ร้านค้าจ่ายจริง"
+        const shipPart = cTkShip >= 0 ? num(row[cTkShip]) : 0;
+        kept = Math.round(num(row[cTkRev]) * 100) / 100; fee = Math.round(-(num(row[cTkFee]) - shipPart) * 100) / 100;
+        net = cTkNet >= 0 ? Math.round((num(row[cTkNet]) + comp) * 100) / 100 : null;
+        // itemise from the fee columns when they add up exactly; otherwise keep one line
+        const parts = [];
+        for (let k = cTkFee + 1; k < (cAdj > cTkFee ? cAdj : headers.length); k++) {
+          const hn = String(headers[k] ?? "").trim(), v = num(row[k]);
+          if (!hn || !v || /จัดส่ง|ขนส่ง/.test(hn)) continue;
+          parts.push([hn, Math.round(-v * 100) / 100]);
+        }
+        const sumParts = Math.round(parts.reduce((t, x) => t + x[1], 0) * 100) / 100;
+        feeList = !fee ? [] : Math.abs(sumParts - fee) < 0.02 ? parts : [["ค่าธรรมเนียม (ไม่รวมค่าส่ง)", fee]];
       }
       if (tx) {
         // the return delivery fee is already shown under "ค่าส่งคืนสินค้า" (from Order Overview), so it stays out of this list
@@ -1166,6 +1265,42 @@ const zoneRates = id => {
       Object.entries(failedInfo).forEach(([id, f]) => { if (f.plat === platform && !seen.has(id)) out.push({id, date: f.date, paid: "", a: 0, b: 0, s: 0, p: 0, rf: 0, sv: 0, rfd: 0, lost: 0, lostDate: "", sub: "", ri: null, ex: 0, prov: f.ship, type: "fail", failed: f, pay: payLabel(f.pay, ""), w: null, ew: null, bw: null, outside: true}); });
     }
     Object.entries(adjLost).forEach(([id, g]) => { if (!seen.has(id)) out.push({id, date: toDate("", id), paid: "", a: 0, b: 0, s: 0, p: 0, rf: 0, sv: 0, rfd: 0, lost: Math.abs(g.amt), lostDate: g.date, sub: "", ri: null, ex: 0, prov: "", type: "lost", w: null, ew: null, bw: null, outside: true}); });
+    // An order placed inside this report's payout window that is not in it yet will most likely be paid out in a later report
+    // (orders near the end of a month, or still being returned). Orders placed before the window were paid out earlier.
+    {
+      const platOf = (id, hint) => /shopee/i.test(hint) ? "shopee" : /tiktok/i.test(hint) ? "tiktok" : /lazada/i.test(hint) ? "lazada"
+        : /^\d{6}[0-9A-Z]{8}$/.test(id) ? "shopee" : /^5\d{16,18}$/.test(id) ? "tiktok" : /^\d{12,16}$/.test(id) ? "lazada" : "";
+      const mine = out.filter(r => !r.outside);
+      const paidDays = mine.map(r => r.paid).filter(Boolean).sort(), ordDays = mine.map(r => r.date).filter(Boolean).sort();
+      const winStart = paidDays[0] || ordDays[0] || "", winEnd = paidDays[paidDays.length - 1] || "";
+      const shown = new Set(out.map(r => r.id)), pend = new Map();
+      const dead = (st, items) => /ยกเลิก|cancel|returned|ไม่สำเร็จ|unpaid|ยังไม่ชำระ/i.test(st) || (items || []).some(it => it.cancel);
+      if (winStart) {
+        Object.entries(orderItems || {}).forEach(([id, items]) => {
+          if (shown.has(id) || cancelAt[id] || (failedInfo && failedInfo[id])) return;
+          const it = items.find(x => x.orderAt || x.status || x.plat) || items[0] || {};
+          if (platOf(id, it.plat || "") !== platform || dead(it.status || "", items)) return;
+          const d = items.map(x => x.orderAt).find(Boolean) || "";
+          if (!d || d < winStart) return;
+          pend.set(id, {date: d, pay: it.pay || ""});
+        });
+        Object.entries(returnInfo || {}).forEach(([id, ri]) => {
+          if (shown.has(id) || pend.has(id) || !ri.refunded || platOf(id, "") !== platform) return;
+          const d = ((orderItems && orderItems[id]) || []).map(x => x.orderAt).find(Boolean) || toDate("", platform === "shopee" ? id : "");
+          if (d && d < winStart) return;
+          pend.set(id, {date: d, pay: ri.pay || ""});
+        });
+      }
+      pend.forEach((g, id) => {
+        const ri = returnInfo && returnInfo[id];
+        out.push({id, date: g.date, paid: "", a: 0, b: 0, s: 0, p: 0, rf: 0, sv: 0, rfd: 0, lost: 0, lostDate: "", sub: "", ri: ri && ri.refunded ? ri : null, ex: 0, prov: "", type: "pending",
+          pay: payLabel(g.pay, ""), w: null, ew: null, bw: null, outside: true,
+          note: "ยังไม่อยู่ในรายงานรายรับ (รอรอบโอน)" + (ri && ri.refunded ? " · มีการคืนเงิน" : "")});
+      });
+      const box = $("pendBox");
+      box.hidden = !pend.size;
+      box.textContent = pend.size ? `มี ${nf(pend.size)} คำสั่งซื้อในไฟล์คำสั่งซื้อ/รายงานคืนเงิน ที่สั่งซื้อตั้งแต่ ${fmtDate(winStart)} แต่ยังไม่อยู่ในรายงานรายรับนี้ (รอบโอนของไฟล์ ${fmtDate(winStart)}–${fmtDate(winEnd)}) น่าจะยังไม่ถึงรอบโอน โหลดรายงานรายรับรอบถัดไปเพื่อตรวจ · เลือก แสดง → "ยังไม่อยู่ในรายงานรายรับ (รอรอบโอน)" เพื่อดูรายการ` : "";
+    }
     // a Lazada statement that charged a shipping difference but whose orders are not in the loaded Order Overview
     if (platform === "lazada" && lazDiff) {
       Object.entries(lazDiff).forEach(([stmt, g]) => {
@@ -1360,7 +1495,7 @@ const zoneRates = id => {
     };
     return pick.slice().sort(cmp);
   }
-  const TYPE_LABEL = {over:"เกินน้ำหนัก/ขนาด", ret:"คืนสินค้า", promo:"โปรค่าส่งร้าน", lost:"พัสดุสูญหาย", fail:"ส่งไม่สำเร็จ (ยกเลิก)", warn:"ข้ามช่วงน้ำหนัก (ยังไม่เสียเงิน)", ok:"ปกติ"};
+  const TYPE_LABEL = {over:"เกินน้ำหนัก/ขนาด", ret:"คืนสินค้า", promo:"โปรค่าส่งร้าน", lost:"พัสดุสูญหาย", fail:"ส่งไม่สำเร็จ (ยกเลิก)", pending:"ยังไม่อยู่ในรายงานรายรับ (รอรอบโอน)", warn:"ข้ามช่วงน้ำหนัก (ยังไม่เสียเงิน)", ok:"ปกติ"};
   const SUB_LABEL = {goods:"คืนสินค้า + คืนเงิน", goodsPending:"คืนสินค้า + คืนเงิน (ของยังไม่ถึงร้าน)", moneyShipped:"คืนเงินเท่านั้น · มีค่าส่งขาไป", moneyNoShip:"คืนเงินเท่านั้น · ไม่มีค่าส่งขาไป", void:"คำขอคืนถูกยกเลิก/ปฏิเสธ", cancel:"ยกเลิกคำสั่งซื้อ · คืนเงิน", unknown:"คืนเงิน (ไม่มีค่าส่งในไฟล์)"};
   // a refund with no shipping fee either way is a plain cancellation once the order file says the order was cancelled
   const subOf = r => r.sub === "unknown" && !r.ri && cancelOf(r) ? "cancel" : r.sub;
@@ -1656,8 +1791,234 @@ const zoneRates = id => {
     try { navigator.clipboard.writeText(tsv).then(done, fallback); } catch(e) { fallback(); }
   });
 
+  // ---- QC: check a packed parcel against the order file (BigSeller etc.) ----
+  // scanners typing while the keyboard is on the Thai layout send Thai characters: map them back to the key that was pressed
+  const TH_KEYS = (() => {
+    const m = new Map(), pair = (en, th) => { const a = Array.from(en), b = Array.from(th); a.forEach((k, i) => { if (!m.has(b[i])) m.set(b[i], k); }); };
+    pair("1234567890-=qwertyuiop[]asdfghjkl;'zxcvbnm,./\\", "ๅ/-ภถุึคตจขชๆไำพะัีรนยบลฟหกดเ้่าสวงผปแอิืทมใฝฃ");
+    pair("QWERTYUIOP{}ASDFGHJKL:\"ZXCVBNM<>?", "๐\"ฎฑธํ๊ณฯญฐ,ฤฆฏโฌ็๋ษศซ.()ฉฮฺ์?ฒฬฦ");
+    return m;
+  })();
+  const fromThai = s => /[฀-๿]/.test(s) ? Array.from(s).map(ch => TH_KEYS.get(ch) ?? ch).join("") : s;
+  const qcNorm = s => fromThai(String(s ?? "").trim()).toUpperCase();
+  const qcLimit = name => /กางเกง|pants|trousers?|shorts?\b|jogger|legging/i.test(name) ? 0.4 : /เสื้อ|shirt|polo|jersey|jacket|hoodie|top\b/i.test(name) ? 0.2 : null;
+  const qc = {order: null, lines: []};
+  let qcLog = [];
+  try { qcLog = JSON.parse(localStorage.getItem("qcLog") || "[]"); if (!Array.isArray(qcLog)) qcLog = []; } catch(e) { qcLog = []; }
+  const qcSave = () => { try { localStorage.setItem("qcLog", JSON.stringify(qcLog.slice(-2000))); } catch(e) {} };
+
+  let audioCtx = null;
+  // "pip" = loud beep when an order is found, "ting" = one correct piece, "kring" = bell when the order is complete, "bad" = low buzz
+  let qcOut = null;
+  // every sound goes through a boost + limiter so it plays near full volume without crackling
+  function qcBus(){
+    if (qcOut) return qcOut;
+    const boost = audioCtx.createGain(), lim = audioCtx.createDynamicsCompressor();
+    boost.gain.value = 3.2;
+    lim.threshold.value = -6; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.001; lim.release.value = 0.05;
+    boost.connect(lim); lim.connect(audioCtx.destination);
+    return (qcOut = boost);
+  }
+  function qcTone(kind){
+    try {
+      audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === "suspended") audioCtx.resume();
+      const t0 = audioCtx.currentTime + 0.01, out = qcBus();
+      // [frequency, delay, length, wave] - square waves in the 2-3 kHz range sound the loudest for their level
+      const notes = kind === "pip" ? [[1900, 0, 0.22, "square"]]
+        : kind === "ting" ? [[2637, 0, 0.4, "square"], [5274, 0, 0.25, "sine"]]
+        : kind === "kring" ? Array.from({length: 16}, (_, i) => [i % 2 ? 2500 : 2000, i * 0.045, 0.05, "square"]).concat([[2637, 0.74, 0.8, "square"]])
+        : [[180, 0, 0.25, "sawtooth"], [140, 0.28, 0.35, "sawtooth"]];
+      notes.forEach(([f, d, len, wave]) => {
+        const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+        o.type = wave; o.frequency.value = f;
+        g.gain.setValueAtTime(0.0001, t0 + d);
+        g.gain.exponentialRampToValueAtTime(1, t0 + d + 0.005);
+        g.gain.setValueAtTime(1, t0 + d + len * 0.6);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + d + len);
+        o.connect(g); g.connect(out); o.start(t0 + d); o.stop(t0 + d + len + 0.05);
+      });
+    } catch(e) {}
+  }
+  function qcMsg(kind, text){
+    const el = $("qcMsg"); el.hidden = !text; el.className = "notice" + (kind === "bad" ? " warn" : kind === "ok" ? " ok" : ""); el.textContent = text || "";
+  }
+  function qcRefresh(){
+    const el = $("qcSrc"), n = orderItems ? Object.keys(orderItems).length : 0, isSample = n > 0 && Object.keys(orderItems).every(id => /^EXAMPLE/.test(id));
+    el.className = "notice" + (n && !isSample ? "" : " warn");
+    el.textContent = !n ? "ยังไม่มีข้อมูลคำสั่งซื้อ อัปโหลดไฟล์ส่งออกคำสั่งซื้อจาก BigSeller ก่อนเริ่มสแกน"
+      : isSample ? `ตอนนี้เป็นข้อมูลตัวอย่าง (${nf(n)} คำสั่งซื้อ เช่น EXAMPLE0801B) · อัปโหลดไฟล์ BigSeller ของร้านเพื่อใช้งานจริง`
+      : `พร้อมสแกน · มีข้อมูล ${nf(n)} คำสั่งซื้อ`;
+  }
+  function qcFind(code){
+    const k = qcNorm(code); if (!k || !orderItems) return null;
+    if (orderItems[k]) return k;
+    for (const [id, items] of Object.entries(orderItems))
+      if (qcNorm(id) === k || items.some(it => qcNorm(it.track) === k || qcNorm(it.pkg) === k || String(it.track || "").split(/[,\s]+/).some(t => qcNorm(t) === k))) return id;
+    return null;
+  }
+  function qcStart(code){
+    const id = qcFind(code);
+    if (!id) {
+      qc.order = null; qc.lines = []; qcTone("bad");
+      qcMsg("bad", orderItems ? `ไม่พบ ${qcNorm(code)} ในไฟล์คำสั่งซื้อ ตรวจว่าไฟล์ครอบคลุมวันที่ของคำสั่งซื้อนี้` : "ยังไม่มีข้อมูลคำสั่งซื้อ อัปโหลดไฟล์ BigSeller ก่อน");
+      qcRender(); return false;
+    }
+    const by = new Map();
+    orderItems[id].forEach(it => {
+      const g = by.get(it.sku) || {sku: it.sku, msku: it.msku || "", gtin: it.gtin || "", name: it.name || "", opt: it.opt || "", need: 0, got: 0};
+      g.need += it.qty; by.set(it.sku, g);
+    });
+    const tr = [...new Set(orderItems[id].flatMap(it => [it.pkg, it.track]).filter(Boolean))];
+    qc.order = {id, track: tr.join(" · ")};
+    qc.lines = [...by.values()];
+    const need = qc.lines.reduce((t, l) => t + l.need, 0);
+    qcTone("pip");
+    const before = qcLog.filter(x => x.id === id && x.status === "ตรงกัน").pop();
+    qcMsg(before ? "bad" : "", (before ? `⚠ คำสั่งซื้อนี้ตรวจครบไปแล้วเมื่อ ${before.time} · ` : "") + `คำสั่งซื้อ ${id} · ${nf(qc.lines.length)} SKU · ${nf(need)} ชิ้น · สแกนสินค้าทีละชิ้น`);
+    qcRender(); return true;
+  }
+  function qcAdd(line){
+    if (line.got >= line.need) { qcTone("bad"); qcMsg("bad", `${line.sku} ครบ ${nf(line.need)} ชิ้นแล้ว สแกนเกินจำนวน`); return; }
+    line.got++;
+    if (qc.lines.every(l => l.got >= l.need)) {
+      qcTone("kring");
+      qcLogAdd("ตรงกัน");
+      qcMsg("ok", `✓ ตรงกันครบ · ${qc.order.id} · ${nf(qc.lines.reduce((t, l) => t + l.need, 0))} ชิ้น · สแกนคำสั่งซื้อถัดไปได้เลย`);
+      qcRender();
+      $("qcCode").value = ""; $("qcCode").focus();
+      return;
+    }
+    qcTone("ting");
+    const left = qc.lines.reduce((t, l) => t + l.need - l.got, 0);
+    qcMsg("", `${line.sku} ✓ (${nf(line.got)}/${nf(line.need)}) · เหลืออีก ${nf(left)} ชิ้น`);
+    qcRender();
+  }
+  function qcScan(code){
+    if (!qc.order) { qcTone("bad"); qcMsg("bad", "สแกนหมายเลขคำสั่งซื้อหรือเลขแทรคกิ้งก่อน"); return; }
+    if (qc.lines.every(l => l.got >= l.need)) { qcTone("bad"); qcMsg("bad", "คำสั่งซื้อนี้ตรวจครบแล้ว สแกนคำสั่งซื้อถัดไป"); return; }
+    const k = qcNorm(code);
+    const line = qc.lines.find(l => [l.sku, l.msku, l.gtin].some(x => x && qcNorm(x) === k));
+    if (!line) { qcTone("bad"); qcMsg("bad", `${k} ไม่อยู่ในคำสั่งซื้อนี้ ตรวจสินค้าอีกครั้ง`); return; }
+    qcAdd(line);
+  }
+  function qcLogAdd(status){
+    const d = new Date(), pad = n => String(n).padStart(2, "0");
+    qcLog.push({id: qc.order.id, track: qc.order.track, pieces: qc.lines.reduce((t, l) => t + l.got, 0), need: qc.lines.reduce((t, l) => t + l.need, 0), status,
+      missing: qc.lines.filter(l => l.got < l.need).map(l => `${l.sku} ขาด ${l.need - l.got}`).join(", "),
+      time: `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`});
+    qcSave(); qcRenderLog();
+  }
+  function qcRender(){
+    const o = qc.order;
+    $("qcMeta").textContent = `หมายเลขคำสั่งซื้อ ${o ? o.id : "–"} · หมายเลขพัสดุ / เลขแทรคกิ้ง ${o && o.track ? o.track : "–"}`;
+    $("qcBody").innerHTML = !o ? `<tr><td colspan="3" class="p">ยังไม่มีการสแกน</td></tr>` : qc.lines.map((l, i) => {
+      const done = l.got >= l.need;
+      return `<tr class="${done ? "qcdone" : ""}"><td>${escapeHtml(l.sku)}${l.msku && l.msku !== l.sku ? `<small>${escapeHtml(l.msku)}</small>` : ""}</td>` +
+        `<td class="n${done ? " qcok" : ""}">${nf(l.got)} / ${nf(l.need)}${done ? " ✓" : ""}</td>` +
+        `<td><button class="btn qcplus" type="button" data-i="${i}" ${done ? "disabled" : ""} aria-label="นับ ${escapeHtml(l.sku)} เพิ่ม 1 ชิ้น">+1</button></td></tr>`;
+    }).join("") + (o ? (() => {
+      // order total under the SKU lines
+      const got = qc.lines.reduce((t, l) => t + l.got, 0), need = qc.lines.reduce((t, l) => t + l.need, 0);
+      return `<tr class="subtot"><td>รวม ${nf(qc.lines.length)} SKU</td><td class="n">${nf(got)} / ${nf(need)} ชิ้น${got >= need ? " ✓" : ""}</td><td></td></tr>`;
+    })() : "");
+    // expected weight from the shirt/trouser rule used in the SKU summary
+    let allow = 0, known = !!o;
+    qc.lines.forEach(l => { const w = qcLimit(l.name); if (w == null) known = false; else allow += w * l.need; });
+    $("qcWeight").textContent = o && known ? `น้ำหนักรวมควรไม่เกินประมาณ ${kgf(Math.round(allow * 100) / 100)} กก. (เสื้อ 0.2 · กางเกง 0.4 กก./ชิ้น) · ชั่งพัสดุเทียบก่อนปิดกล่อง` : "";
+    $("qcSkip").disabled = !o || qc.lines.every(l => l.got >= l.need);
+  }
+  function qcRenderLog(){
+    $("qcCount").textContent = `ตรวจสอบแล้ว ${nf(qcLog.length)} · ตรงกัน ${nf(qcLog.filter(x => x.status === "ตรงกัน").length)} · ไม่ครบ ${nf(qcLog.filter(x => x.status !== "ตรงกัน").length)}`;
+    $("qcLogBody").innerHTML = qcLog.length ? qcLog.map((x, i) => [x, i]).reverse().slice(0, 300).map(([x, i]) =>
+      `<tr><td class="n">${nf(i + 1)}</td><td>${escapeHtml(x.track || "–")}</td><td class="oid refs"><div>${escapeHtml(x.id)}</div></td><td class="n">${nf(x.pieces)} / ${nf(x.need)}</td>` +
+      `<td class="${x.status === "ตรงกัน" ? "qcok" : "bad"}">${escapeHtml(x.status)}${x.missing ? `<small>${escapeHtml(x.missing)}</small>` : ""}</td><td>${escapeHtml(x.time)}</td></tr>`).join("")
+      : `<tr><td colspan="6" class="p">ยังไม่มีบันทึก</td></tr>`;
+  }
+  let qcCodeTimer = 0, qcSkuTimer = 0;
+  // when the first character of the current entry arrived; a scanner types a whole code within a few tens of ms
+  const qcStarted = {qcCode: 0, qcSku: 0};
+  const qcFast = (id, v) => v.trim().length >= 4 && performance.now() - qcStarted[id] < 60 * v.length + 120;
+  const qcMark = e => { if (e.target.value.length <= 1 || !qcStarted[e.target.id]) qcStarted[e.target.id] = performance.now(); };
+  const qcCodeGo = (v, fromEnter) => {
+    const el = $("qcCode"); if (!v.trim()) return;
+    // while typing by hand, stay quiet until the text matches an order; Enter reports a miss
+    if (!fromEnter && !qcFind(v)) return false;
+    qcStarted.qcCode = 0;
+    el.value = qcNorm(v);
+    if (qcStart(v)) $("qcSku").focus(); else el.select();
+  };
+  $("qcCode").addEventListener("input", e => {
+    clearTimeout(qcCodeTimer); qcMark(e); const v = e.target.value; if (!v.trim()) { qcStarted.qcCode = 0; return; }
+    qcCodeTimer = setTimeout(() => {
+      if (qcCodeGo(v, false) !== false) return;
+      if (qcFast("qcCode", v)) qcCodeGo(v, true);
+      else qcCodeTimer = setTimeout(() => qcCodeGo(v, true), 1200);   // typed by hand: wait until they stop
+    }, 300);
+  });
+  $("qcCode").addEventListener("keydown", e => {
+    if (e.key !== "Enter") return; e.preventDefault(); clearTimeout(qcCodeTimer);
+    qcCodeGo(e.target.value, true);
+  });
+  const qcSkuGo = (v, fromEnter) => {
+    if (!v.trim()) return;
+    // auto mode only acts on an exact SKU of this order, so a half-typed code never counts
+    if (!fromEnter && qc.order) { const k = qcNorm(v); if (!qc.lines.some(l => [l.sku, l.msku, l.gtin].some(x => x && qcNorm(x) === k))) return false; }
+    $("qcSku").value = ""; qcStarted.qcSku = 0;
+    qcScan(v);
+  };
+  $("qcSku").addEventListener("input", e => {
+    clearTimeout(qcSkuTimer); qcMark(e); const v = e.target.value; if (!v.trim()) { qcStarted.qcSku = 0; return; }
+    qcSkuTimer = setTimeout(() => {
+      if (qcSkuGo(v, false) !== false) return;
+      if (qcFast("qcSku", v)) qcSkuGo(v, true);
+      else qcSkuTimer = setTimeout(() => qcSkuGo(v, true), 1200);
+    }, 300);
+  });
+  $("qcSku").addEventListener("keydown", e => {
+    if (e.key !== "Enter") return; e.preventDefault(); clearTimeout(qcSkuTimer);
+    qcSkuGo(e.target.value, true);
+  });
+  $("qcBody").addEventListener("click", e => { const b = e.target.closest(".qcplus"); if (!b || !qc.order) return; qcAdd(qc.lines[+b.dataset.i]); $("qcSku").focus(); });
+  $("qcSkip").addEventListener("click", () => {
+    if (!qc.order) return;
+    qcLogAdd("ไม่ครบ"); qcTone("bad");
+    qcMsg("bad", `บันทึก ${qc.order.id} ว่าไม่ครบแล้ว · ${qcLog[qcLog.length - 1].missing}`);
+    qc.order = null; qc.lines = []; qcRender();
+    $("qcCode").value = ""; $("qcCode").focus();
+  });
+  let qcClearArm = 0;
+  $("qcClear").addEventListener("click", () => {
+    const btn = $("qcClear");
+    if (!qcLog.length) return;
+    if (!qcClearArm) {
+      btn.textContent = `กดอีกครั้งเพื่อล้าง ${nf(qcLog.length)} รายการ (กู้คืนไม่ได้)`;
+      qcClearArm = setTimeout(() => { qcClearArm = 0; btn.textContent = "ล้างบันทึก"; }, 4000);
+      return;
+    }
+    clearTimeout(qcClearArm); qcClearArm = 0; btn.textContent = "ล้างบันทึก";
+    qcLog = []; qcSave(); qcRenderLog();
+    qcMsg("", "ล้างบันทึกการตรวจสอบแล้ว");
+  });
+  $("qcCopy").addEventListener("click", () => {
+    const tsv = ["ลำดับ\tหมายเลขพัสดุ/เลขแทรคกิ้ง\tหมายเลขคำสั่งซื้อ\tสแกนแล้ว\tจำนวนทั้งหมด\tผล\tรายการที่ขาด\tเวลา"]
+      .concat(qcLog.map((x, i) => [i + 1, x.track, x.id, x.pieces, x.need, x.status, x.missing, x.time].join("\t"))).join("\n");
+    const btn = $("qcCopy"), ta = $("qcCopyFallback");
+    const done = () => { btn.textContent = "คัดลอกแล้ว"; setTimeout(() => btn.textContent = "คัดลอกบันทึกไปวางใน Excel", 1800); };
+    const fallback = () => { ta.hidden = false; ta.value = tsv; ta.focus(); ta.select(); btn.textContent = "กด Ctrl+C เพื่อคัดลอก"; };
+    try { navigator.clipboard.writeText(tsv).then(done, fallback); } catch(e) { fallback(); }
+  });
+  $("qcFile").addEventListener("change", async e => { const f = [...e.target.files]; e.target.value = ""; await openOrderFiles(f); qcRefresh(); });
+  const qcDrop = $("qcDrop");
+  ["dragenter","dragover"].forEach(ev => qcDrop.addEventListener(ev, e => { e.preventDefault(); qcDrop.classList.add("drag"); }));
+  ["dragleave","drop"].forEach(ev => qcDrop.addEventListener(ev, e => { e.preventDefault(); qcDrop.classList.remove("drag"); }));
+  qcDrop.addEventListener("drop", async e => { await openOrderFiles([...e.dataTransfer.files]); qcRefresh(); });
+  $("tab-qc").addEventListener("click", () => { qcRefresh(); setTimeout(() => $("qcCode").focus(), 0); });
+  $("fileOrd").addEventListener("change", () => setTimeout(qcRefresh, 1500));
+
   // open with the example loaded so the tab shows what it does
   $("loadSample").click();
+  qcRefresh(); qcRender(); qcRenderLog();
 })();
 </script>
 </body>
